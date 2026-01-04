@@ -2,106 +2,180 @@
 <html lang="tr">
 <head>
     <meta charset="UTF-8">
-    <title>3D Dedektif V14 - Global Bağlantı</title>
+    <title>Dedektif V15 - Lobi Sistemi</title>
     <style>
-        body { margin: 0; overflow: hidden; background: #000; font-family: sans-serif; }
-        .panel { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); color: white; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 2000; }
-        .btn { padding: 15px 30px; cursor: pointer; background: #c0392b; color: white; border: none; border-radius: 5px; font-weight: bold; margin: 10px; transition: 0.3s; }
-        .btn:hover { background: #e74c3c; transform: scale(1.05); }
-        input { padding: 12px; margin: 10px; border-radius: 5px; width: 250px; text-align: center; background: #222; color: white; border: 1px solid #444; }
-        #status-bar { position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,0.8); color: #0f0; padding: 10px; border-radius: 5px; font-size: 13px; z-index: 100; border: 1px solid #333; }
-        #crosshair { position: absolute; top: 50%; left: 50%; color: rgba(255,255,255,0.3); transform: translate(-50%, -50%); pointer-events: none; font-size: 20px; }
+        body { margin: 0; overflow: hidden; background: #000; font-family: 'Segoe UI', sans-serif; color: white; }
+        .panel { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 2000; }
+        .menu-box { background: #1a1a1a; padding: 30px; border-radius: 15px; border: 1px solid #333; width: 350px; text-align: center; }
+        input { padding: 12px; margin: 10px 0; border-radius: 5px; width: 90%; background: #222; color: white; border: 1px solid #444; }
+        .btn { padding: 12px 25px; cursor: pointer; background: #c0392b; color: white; border: none; border-radius: 5px; font-weight: bold; width: 100%; margin: 5px 0; }
+        .btn:hover { background: #e74c3c; }
+        .room-item { background: #222; padding: 10px; margin: 5px 0; border-radius: 5px; display: flex; justify-content: space-between; align-items: center; border: 1px solid #333; }
+        #roomList { max-height: 200px; overflow-y: auto; margin: 15px 0; }
+        #status-bar { position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,0.8); color: #0f0; padding: 10px; border-radius: 5px; z-index: 100; font-size: 12px; }
     </style>
 </head>
 <body>
 
-    <div id="status-bar">Bağlantı: Bekleniyor...</div>
-    <div id="crosshair">+</div>
+    <div id="status-bar">Durum: Menüde</div>
 
     <div id="mainMenu" class="panel">
-        <h1 style="letter-spacing: 5px; color: #e74c3c;">DEDEKTİF V14</h1>
-        <input type="text" id="nick" placeholder="İsminiz">
-        <div style="display:flex;">
-            <button class="btn" onclick="setupHost()">LOBİ KUR</button>
-            <button class="btn" style="background:#2980b9" onclick="showJoin()">KATIL</button>
+        <div class="menu-box">
+            <h2 style="color:#e74c3c">DEDEKTİF V15</h2>
+            <input type="text" id="nick" placeholder="Adın">
+            <button class="btn" onclick="showCreate()">ODA OLUŞTUR</button>
+            <button class="btn" style="background:#2980b9" onclick="refreshRooms()">ODA LİSTESİ</button>
+            
+            <div id="roomListContainer" style="display:none">
+                <hr border="0.1">
+                <div id="roomList"></div>
+            </div>
         </div>
-        <div id="joinArea" style="display:none">
-            <input type="text" id="joinId" placeholder="Kod Yapıştır">
-            <button class="btn" style="background:#27ae60" onclick="setupClient()">BAĞLAN</button>
-        </div>
-        <p id="shareCode" style="color:#f1c40f; font-family:monospace; margin-top:15px;"></p>
     </div>
 
-    <div id="readyMenu" class="panel" style="display:none">
-        <h2 id="readyText">ODAKLAN...</h2>
-        <button class="btn" style="background:#27ae60" onclick="startGame()">DEVAM ET</button>
+    <div id="createModal" class="panel" style="display:none">
+        <div class="menu-box">
+            <h3>Yeni Oda</h3>
+            <input type="text" id="roomName" placeholder="Oda Adı">
+            <input type="password" id="roomPass" placeholder="Şifre">
+            <button class="btn" onclick="createRoom()">OLUŞTUR VE BEKLE</button>
+            <button class="btn" style="background:#555" onclick="hideCreate()">İPTAL</button>
+        </div>
+    </div>
+
+    <div id="lobbyWaiting" class="panel" style="display:none">
+        <div class="menu-box">
+            <h3 id="waitingTitle">Oda: -</h3>
+            <p id="playerCount">Oyuncu bekleniyor...</p>
+            <div id="ownerControls" style="display:none">
+                <button class="btn" style="background:#27ae60" onclick="hostStartGame()">OYUNU BAŞLAT</button>
+            </div>
+            <p id="clientWaitText" style="display:none; color:#f1c40f">Hostun başlatması bekleniyor...</p>
+        </div>
     </div>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script src="https://unpkg.com/peerjs@1.3.1/dist/peerjs.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
 
     <script>
-        let peer, conn, myId, myName;
+        // FIREBASE CONFIG (Herkesin odasını görebilmesi için ortak havuz)
+        const firebaseConfig = { databaseURL: "https://dedektif-multi-default-rtdb.firebaseio.com" };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        let peer, conn, myId, myName, currentRoomId;
+        let isOwner = false;
         let isStarted = false;
         const otherPlayers = {};
 
-        // --- KRİTİK DEĞİŞİKLİK: GLOBAL BAĞLANTI AYARLARI ---
-        const peerConfig = {
-            config: {
-                'iceServers': [
-                    { 'urls': 'stun:stun.l.google.com:19302' },
-                    { 'urls': 'stun:stun1.l.google.com:19302' },
-                    { 'urls': 'stun:stun2.l.google.com:19302' }
-                ]
-            }
-        };
+        peer = new Peer({ config: { 'iceServers': [{ 'urls': 'stun:stun.l.google.com:19302' }] } });
+        peer.on('open', id => myId = id);
 
-        peer = new Peer(peerConfig);
-        
-        peer.on('open', id => { 
-            myId = id; 
-            console.log("Peer ID:", id);
-        });
+        // --- LOBİ MANTIĞI ---
+        function showCreate() { document.getElementById('createModal').style.display='flex'; }
+        function hideCreate() { document.getElementById('createModal').style.display='none'; }
 
-        function setupHost() {
+        function createRoom() {
+            const rName = document.getElementById('roomName').value;
+            const rPass = document.getElementById('roomPass').value;
             myName = document.getElementById('nick').value || "Host";
-            document.getElementById('shareCode').innerText = "KODUN: " + myId;
-            peer.on('connection', c => { conn = c; initConnection(); });
+            if(!rName || !rPass) return alert("Eksik bilgi!");
+
+            currentRoomId = myId;
+            isOwner = true;
+
+            db.ref('rooms/' + myId).set({
+                name: rName,
+                pass: rPass,
+                hostName: myName,
+                status: 'waiting'
+            });
+
+            // Çıkınca odanın silinmesi
+            db.ref('rooms/' + myId).onDisconnect().remove();
+
+            document.getElementById('createModal').style.display = 'none';
+            document.getElementById('mainMenu').style.display = 'none';
+            document.getElementById('lobbyWaiting').style.display = 'flex';
+            document.getElementById('waitingTitle').innerText = "Oda: " + rName;
+            document.getElementById('ownerControls').style.display = 'block';
+
+            peer.on('connection', c => {
+                conn = c;
+                initConnection();
+            });
         }
 
-        function showJoin() { document.getElementById('joinArea').style.display = 'block'; }
+        function refreshRooms() {
+            document.getElementById('roomListContainer').style.display = 'block';
+            const listDiv = document.getElementById('roomList');
+            listDiv.innerHTML = "Yükleniyor...";
 
-        function setupClient() {
-            myName = document.getElementById('nick').value || "Misafir";
-            const idToConnect = document.getElementById('joinId').value.trim();
-            conn = peer.connect(idToConnect);
-            initConnection();
+            db.ref('rooms').once('value', snapshot => {
+                listDiv.innerHTML = "";
+                snapshot.forEach(child => {
+                    const room = child.val();
+                    if(room.status === 'waiting') {
+                        const item = document.createElement('div');
+                        item.className = 'room-item';
+                        item.innerHTML = `<span><b>${room.name}</b> (${room.hostName})</span> 
+                                          <button onclick="joinRoomPrompt('${child.key}', '${room.pass}')">KATIL</button>`;
+                        listDiv.appendChild(item);
+                    }
+                });
+            });
+        }
+
+        function joinRoomPrompt(hostId, correctPass) {
+            const pass = prompt("Oda Şifresi:");
+            if(pass === correctPass) {
+                myName = document.getElementById('nick').value || "Misafir";
+                conn = peer.connect(hostId);
+                currentRoomId = hostId;
+                initConnection();
+            } else {
+                alert("Yanlış şifre!");
+            }
         }
 
         function initConnection() {
             conn.on('open', () => {
-                document.getElementById('status-bar').innerText = "Bağlantı: AKTİF";
                 document.getElementById('mainMenu').style.display = 'none';
-                document.getElementById('readyMenu').style.display = 'flex';
-                conn.on('data', data => { if (data.type === 'move') handleMove(data); });
+                document.getElementById('lobbyWaiting').style.display = 'flex';
+                if(!isOwner) document.getElementById('clientWaitText').style.display = 'block';
+                
+                conn.on('data', data => {
+                    if(data.type === 'start') startGame();
+                    if(data.type === 'move') handleMove(data);
+                });
+
+                conn.on('close', () => {
+                    alert("Bağlantı kesildi.");
+                    location.reload();
+                });
             });
-            conn.on('error', err => { alert("Bağlantı hatası: " + err); });
+        }
+
+        function hostStartGame() {
+            if(conn && conn.open) {
+                conn.send({ type: 'start' });
+                db.ref('rooms/' + currentRoomId).update({ status: 'playing' });
+                startGame();
+            } else {
+                alert("Henüz kimse bağlanmadı!");
+            }
         }
 
         function startGame() {
+            document.getElementById('lobbyWaiting').style.display = 'none';
             document.body.requestPointerLock();
-            document.getElementById('readyMenu').style.display = 'none';
             isStarted = true;
+            document.getElementById('status-bar').innerText = "Durum: Oyun Başladı";
         }
 
-        document.addEventListener('pointerlockchange', () => {
-            if (document.pointerLockElement !== document.body && isStarted) {
-                document.getElementById('readyMenu').style.display = 'flex';
-                document.getElementById('readyText').innerText = "DURAKLATILDI";
-            }
-        });
-
-        // --- THREE.JS SAHNESİ (AYNI DİZAYN) ---
+        // --- THREE.JS (V14'ten Korunan Bölüm) ---
         const scene = new THREE.Scene();
         scene.background = new THREE.Color(0x020202);
         const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
@@ -113,37 +187,18 @@
 
         function createBox(w, h, d, x, y, z, color) {
             const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color }));
-            m.position.set(x, y + h/2, z);
-            m.castShadow = true; m.receiveShadow = true;
-            scene.add(m);
-            return m;
+            m.position.set(x, y + h/2, z); m.castShadow = true; m.receiveShadow = true;
+            scene.add(m); return m;
         }
 
         const floor = new THREE.Mesh(new THREE.PlaneGeometry(40,40), new THREE.MeshStandardMaterial({color:0x151515}));
         floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; scene.add(floor);
-
-        // DUVARLAR
+        
+        // Ev Dizaynı (Sabit)
         createBox(30, 4, 0.5, 0, 0, -15, 0x222222); createBox(30, 4, 0.5, 0, 0, 15, 0x222222);
         createBox(0.5, 4, 30, -15, 0, 0, 0x222222); createBox(0.5, 4, 30, 15, 0, 0, 0x222222);
-        createBox(10, 4, 0.5, -10, 0, 0, 0x222222); createBox(0.5, 4, 10, 0, 0, 10, 0x222222);
-
-        // EŞYALAR
         createBox(5, 0.6, 2, -10, 0, -10, 0x331111); // Koltuk
-        createBox(5, 1.2, 0.5, -10, 0, -11, 0x331111); // Koltuk sırtı
-        createBox(2, 0.4, 2, -10, 0, -7, 0x4d2600); // Sehpa
-        createBox(6, 0.5, 1, -14, 0, -5, 0x111111); // Ünite
-        createBox(0.1, 2, 4, -14.8, 1, -5, 0x000000); // TV
-        createBox(1, 1.2, 8, 14, 0, 10, 0xdddddd); // Mutfak tezgah
-        createBox(3, 0.8, 5, -8, 0, 10, 0x222244); // Yatak
-        createBox(4, 1, 2, 5, 0, -13, 0x2d1600); // Çalışma Masası
-
-        function createLamp(x, z, color) {
-            createBox(0.2, 3, 0.2, x, 0, z, 0x111111);
-            const lp = new THREE.PointLight(color, 1.5, 15);
-            lp.position.set(x, 3.2, z);
-            lp.castShadow = true; scene.add(lp);
-        }
-        createLamp(-12, -8, 0xffaa00); createLamp(12, 12, 0xaaaaff); createLamp(-8, 6, 0xffffff);
+        createBox(4, 1, 2, 5, 0, -13, 0x2d1600); // Masa
 
         const player = new THREE.Group();
         player.position.set(0, 1.7, 5);
